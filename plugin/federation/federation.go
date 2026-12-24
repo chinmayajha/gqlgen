@@ -1,6 +1,7 @@
 package federation
 
 import (
+	"cmp"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -1333,12 +1334,17 @@ func (f *Federation) generateExplicitRequires(
 
 	requiresFile := data.Config.Federation.Dir() + "/federation.requires.go"
 	existingImports := rewriter.ExistingImports(requiresFile)
-	for _, imp := range existingImports {
+	for i, imp := range existingImports {
 		if imp.Alias == "" {
 			// import exists in both places, remove
 			delete(requiresImports, imp.ImportPath)
+			existingImports[i].Alias = data.Config.Packages.NameForPackage(imp.ImportPath)
 		}
 	}
+	// The first name of a package is used, so the order can't depend on the formatting of the file.
+	slices.SortFunc(existingImports, func(a, b rewrite.Import) int {
+		return cmp.Or(cmp.Compare(a.ImportPath, b.ImportPath), cmp.Compare(a.Alias, b.Alias))
+	})
 
 	for k := range requiresImports {
 		existingImports = append(existingImports, rewrite.Import{ImportPath: k})

@@ -187,6 +187,31 @@ func (r *Rewriter) ExistingImports(filename string) []Import {
 	return nil
 }
 
+// FuncImports returns the imports that fn refers to and the file that fn is in.
+func (r *Rewriter) FuncImports(fn *ast.FuncDecl, pkgs *code.Packages) ([]Import, string) {
+	used := map[string]bool{}
+	ast.Inspect(fn, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			if pkg, ok := sel.X.(*ast.Ident); ok {
+				used[pkg.Name] = true
+			}
+		}
+		return true
+	})
+
+	filename := r.pkg.Fset.Position(fn.Pos()).Filename
+	var imps []Import
+	for _, imp := range r.ExistingImports(filename) {
+		if imp.Alias == "" {
+			imp.Alias = pkgs.NameForPackage(imp.ImportPath)
+		}
+		if used[imp.Alias] {
+			imps = append(imps, imp)
+		}
+	}
+	return imps, filename
+}
+
 func (r *Rewriter) RemainingSource(filename string) string {
 	filename, err := filepath.Abs(filename)
 	if err != nil {
